@@ -39,6 +39,7 @@ public class MainActivity extends Activity {
         runOnUiThread(()->reply.postMessage(answer.toString()));
     }
     void searchSubtitles(String pick,String title,long duration){web.evaluateJavascript("window.ABSearchSubtitles && window.ABSearchSubtitles("+JSONObject.quote(pick)+","+JSONObject.quote(title)+","+duration+")",null);}
+    void refreshPlayback(String pick,java.util.function.Consumer<JSONObject> done,Runnable failed){executor.execute(()->{try{JSONObject result=cloud.resolve(Cloud.obj("pickCode",pick));runOnUiThread(()->done.accept(result));}catch(Exception e){runOnUiThread(failed);}});}
     @Override public void onBackPressed(){if(web!=null&&web.canGoBack())web.goBack();else super.onBackPressed();}
     @Override protected void onDestroy(){if(current==this)current=null;executor.shutdownNow();if(web!=null)web.destroy();super.onDestroy();}
 }
