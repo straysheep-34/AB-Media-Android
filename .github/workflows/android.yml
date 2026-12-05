@@ -37,6 +37,7 @@ jobs:
         run: |
           cat frontend-source-parts/part-* | base64 -d > frontend-source.zip
           unzip -q frontend-source.zip
+          python3 patch-v06-frontend.py
           cd master/115master-2.8.17
           pnpm install --frozen-lockfile
           cd apps/monkey
@@ -53,10 +54,10 @@ jobs:
           name: android-apksigner-35
           path: apksigner.jar
           if-no-files-found: error
-      - run: cp app/build/outputs/apk/debug/app-debug.apk AB-Media-Android-v0.5.apk
+      - run: cp app/build/outputs/apk/debug/app-debug.apk AB-Media-Android-v0.6.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: AB-Media-Android-v0.5
-          path: AB-Media-Android-v0.5.apk
+          name: AB-Media-Android-v0.6
+          path: AB-Media-Android-v0.6.apk
           if-no-files-found: error
 
