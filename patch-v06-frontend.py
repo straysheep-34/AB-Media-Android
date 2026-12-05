@@ -3,6 +3,7 @@ from pathlib import Path
 # Apply to the v0.5 frontend source after extraction, preserving its local-library changes.
 p = Path('master/115master-2.8.17/apps/monkey/src/utils/jav/loadInfo.ts')
 s = p.read_text()
+s = s.replace('const inflightKey = options.forceRefresh ? `${lookupKey}:force` : lookupKey', 'const inflightKey = `${lookupKey}:${sources.map(source => source.source).join(",")}:${options.forceRefresh ? "force" : "normal"}`')
 marker = '): Promise<JavInfo | null> {\n  const mergedCache = forceRefresh'
 assert s.count(marker) == 1
 start = s.index(marker)
@@ -27,7 +28,7 @@ s = s[:body+1] + '''
     for (const source of sources) {
       logger.info('依次请求番号资料源', source.source, avNumber)
       const scheduled = scheduleSource(source, avNumber, 0, onSourceError, forceRefresh)
-      const result = await waitForScheduledSource(scheduled, Math.max(12000, sourceWaitTimeout ?? 0))
+      const result = await waitForScheduledSource(scheduled, Math.max(20000, sourceWaitTimeout ?? 0))
       if (!result) {
         onSourceTimeout?.(source.source)
         scheduled.cancel()

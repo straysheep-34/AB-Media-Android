@@ -38,10 +38,11 @@ jobs:
           cat frontend-source-parts/part-* | base64 -d > frontend-source.zip
           unzip -q frontend-source.zip
           python3 patch-v06-frontend.py
+          cp sequentialFallback.test.ts master/115master-2.8.17/apps/monkey/src/utils/jav/__tests__/sequentialFallback.test.ts
           cd master/115master-2.8.17
           pnpm install --frozen-lockfile
           cd apps/monkey
-          pnpm exec vitest run --project unit src/utils/mediaIndex/__tests__/localLibraryExclusion.test.ts
+          pnpm exec vitest run --project unit src/utils/mediaIndex/__tests__/localLibraryExclusion.test.ts src/utils/jav/__tests__/sequentialFallback.test.ts
           pnpm exec vite build --config vite.android.config.ts
           cd ../../../..
           python3 package_frontend.py
