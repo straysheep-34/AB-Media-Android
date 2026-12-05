@@ -28,6 +28,13 @@ jobs:
           "$SDKMANAGER" 'platforms;android-35' 'build-tools;35.0.0'
       - run: cat frontend-parts/part-* | base64 -d > frontend.zip && unzip -o frontend.zip -d app/src/main/assets
       - run: gradle --no-daemon :app:assembleDebug
+      - name: Export Android signing utility (no private key)
+        run: cp "$ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar" apksigner.jar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apksigner-35
+          path: apksigner.jar
+          if-no-files-found: error
       - run: cp app/build/outputs/apk/debug/app-debug.apk AB-Media-Android-v0.4.apk
       - uses: actions/upload-artifact@v4
         with:
