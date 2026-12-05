@@ -6,6 +6,7 @@ const logger = appLogger.sub('Jav')
 
 /** 来源 */
 export enum JAV_SOURCE {
+  AVMOO = 'AVMOO',
   AVDB = 'AVDB',
   AVBASE = 'AVBASE',
   FANZA = 'FANZA',

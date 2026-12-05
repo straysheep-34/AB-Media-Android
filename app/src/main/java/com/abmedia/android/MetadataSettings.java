@@ -10,7 +10,7 @@ import java.util.*;
 /** User-selected public metadata endpoints. No cloud authorization is used here. */
 final class MetadataSettings {
     private static final Map<String,String> DEFAULTS=new LinkedHashMap<>();
-    static {DEFAULTS.put("JavLibrary","www.javlibrary.com");DEFAULTS.put("JavBus","www.javbus.com");DEFAULTS.put("JavDB","javdb.com");DEFAULTS.put("MissAV","missav.ws");DEFAULTS.put("Jav321","jp.jav321.com");DEFAULTS.put("AVBASE","www.avbase.net");DEFAULTS.put("MGStage","www.mgstage.com");DEFAULTS.put("FD2PPV","fd2ppv.cc");DEFAULTS.put("FC2Official","adult.contents.fc2.com");DEFAULTS.put("FANZA","api.video.dmm.co.jp");DEFAULTS.put("AVDB","avdbapi.com");}
+    static {DEFAULTS.put("AVMOO","avmoo.shop");DEFAULTS.put("JavLibrary","www.javlibrary.com");DEFAULTS.put("JavBus","www.javbus.com");DEFAULTS.put("JavDB","javdb.com");DEFAULTS.put("MissAV","missav.ws");DEFAULTS.put("Jav321","jp.jav321.com");DEFAULTS.put("AVBASE","www.avbase.net");DEFAULTS.put("MGStage","www.mgstage.com");DEFAULTS.put("FD2PPV","fd2ppv.cc");DEFAULTS.put("FC2Official","adult.contents.fc2.com");DEFAULTS.put("FANZA","api.video.dmm.co.jp");DEFAULTS.put("AVDB","avdbapi.com");}
     private final SharedPreferences prefs;private volatile Map<String,String> overrides=Collections.emptyMap();
     MetadataSettings(Context c){prefs=c.getSharedPreferences("metadata_sources",Context.MODE_PRIVATE);try{load(new JSONObject(prefs.getString("urls","{}")),false);}catch(Exception ignored){}}
     private static String canonical(String host){return host.toLowerCase(Locale.ROOT).replaceFirst("^www\\.","");}

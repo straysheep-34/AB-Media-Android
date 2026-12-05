@@ -1,6 +1,7 @@
 import { desktop } from '@/desktop/bridge'
 
 export const SCRAPE_SOURCES = [
+  { id: 'AVMOO', url: 'https://avmoo.shop', note: '旧版 AVMOO 两阶段 JSON 资料接口' },
   { id: 'JavLibrary', url: 'https://www.javlibrary.com', note: '番号资料' },
   { id: 'JavBus', url: 'https://www.javbus.com', note: '番号资料' },
   { id: 'JavDB', url: 'https://javdb.com', note: '番号资料' },

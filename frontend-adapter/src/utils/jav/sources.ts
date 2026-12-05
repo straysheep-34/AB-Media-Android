@@ -10,6 +10,7 @@ import { JavLibrary } from './javLibrary'
 import { isMgStageAvNumber, MGStage } from './mgStage'
 import { MissAV } from './missAV'
 import { AvdbMetadata } from './avdbMetadata'
+import { AvmooMetadata } from './avmoo'
 import { sourceEnabled } from './sourceSettings'
 
 export interface CreateJavInfoSourcesOptions {
@@ -22,6 +23,7 @@ export function createJavInfoSources(
   options?: CreateJavInfoSourcesOptions,
 ): JavInfoSource[] {
   const baseSources: JavInfoSource[] = [
+    new AvmooMetadata(),
     new JavLibrary(),
     new JavBus(),
     new JavDB(),

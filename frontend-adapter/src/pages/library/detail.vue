@@ -522,8 +522,6 @@
           @play-at="playAt"
         />
 
-        <!-- 多源站外热评聚合 -->
-        <MediaCommentsSection :entry="entry" />
       </div>
     </template>
   </div>
@@ -557,7 +555,6 @@ import {
 import DetailActorsRow from './components/detail/DetailActorsRow.vue'
 import DetailFileListSection from './components/detail/DetailFileListSection.vue'
 import DetailMarkersAndGallery from './components/detail/DetailMarkersAndGallery.vue'
-import MediaCommentsSection from './components/MediaCommentsSection.vue'
 
 const route = useRoute('library-detail')
 const router = useRouter()
