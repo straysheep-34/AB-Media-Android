@@ -28,9 +28,9 @@ jobs:
           "$SDKMANAGER" 'platforms;android-35' 'build-tools;35.0.0'
       - run: cat frontend-parts/part-* | base64 -d > frontend.zip && unzip -o frontend.zip -d app/src/main/assets
       - run: gradle --no-daemon :app:assembleDebug
-      - run: cp app/build/outputs/apk/debug/app-debug.apk AB-Media-Android-v0.2.apk
+      - run: cp app/build/outputs/apk/debug/app-debug.apk AB-Media-Android-v0.3.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: AB-Media-Android-v0.2
-          path: AB-Media-Android-v0.2.apk
+          name: AB-Media-Android-v0.3
+          path: AB-Media-Android-v0.3.apk
           if-no-files-found: error

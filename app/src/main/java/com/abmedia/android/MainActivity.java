@@ -31,9 +31,11 @@ public class MainActivity extends Activity {
         web.loadUrl(ORIGIN+"/web/lixian/master/");
     }
     private void handle(String raw,JavaScriptReplyProxy reply){JSONObject answer=new JSONObject();try{JSONObject msg=new JSONObject(raw);answer.put("id",msg.getString("id"));String action=msg.getString("action");JSONObject p=msg.optJSONObject("data");if(p==null)p=new JSONObject();
-        if(action.equals("play")){JSONObject resolved=cloud.resolve(p);runOnUiThread(()->{Intent i=new Intent(this,PlayerActivity.class);i.putExtra("media",resolved.toString());startActivity(i);});answer.put("result",Cloud.obj("started",true));}
+        if(action.equals("play")){JSONObject resolved=cloud.resolve(p);String filename=p.optString("fileName","");if(!filename.isEmpty()&&filename.length()<2048)resolved.put("title",filename);runOnUiThread(()->{Intent i=new Intent(this,PlayerActivity.class);i.putExtra("media",resolved.toString());startActivity(i);});answer.put("result",Cloud.obj("started",true));}
         else if(action.equals("subtitle/results")){JSONObject result=p;runOnUiThread(()->{if(PlayerActivity.current!=null)PlayerActivity.current.subtitleResults(result);});answer.put("result",Cloud.obj("ok",true));}
         else if(action.equals("metadata"))answer.put("response",cloud.metadata(p));
+        else if(action.equals("metadata/config")){cloud.metadataSettings.load(p.getJSONObject("sources"),true);answer.put("result",Cloud.obj("ok",true));}
+        else if(action.equals("metadata/test"))answer.put("result",cloud.testMetadata(p.getString("id")));
         else answer.put("result",cloud.action(action,p));
     }catch(Exception e){try{answer.put("id",new JSONObject(raw).optString("id"));answer.put("error",e.getMessage()==null?"操作失败":e.getMessage());}catch(Exception ignored){}}
         runOnUiThread(()->reply.postMessage(answer.toString()));
