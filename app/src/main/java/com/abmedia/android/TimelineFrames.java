@@ -19,10 +19,12 @@ final class TimelineFrames {
     static long generate(Context c,String pick,String url,int count,long duration)throws Exception{
         File dir=directory(c,pick,count);if(!dir.mkdirs()&&!dir.isDirectory())throw new IOException("无法创建截图缓存");
         MediaMetadataRetriever retriever=new MediaMetadataRetriever();
+        TimelineRangeSource data=new TimelineRangeSource(url);
         try{
-            retriever.setDataSource(url,Collections.singletonMap("User-Agent",Cloud.PLAYBACK_USER_AGENT));
-            if(duration<=0){String d=retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);duration=Long.parseLong(d);}
+            data.getSize();retriever.setDataSource(data);
+            String d=retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);if(d!=null)duration=Long.parseLong(d);
             if(duration<=0)throw new IOException("无法读取视频时长");
+            try(DataOutputStream out=new DataOutputStream(new FileOutputStream(new File(dir,"duration")))){out.writeLong(duration);}
             for(int i=0;i<count;i++){
                 if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
                 File target=image(dir,i);if(target.length()>0)continue;
@@ -35,9 +37,8 @@ final class TimelineFrames {
                     if(!tmp.renameTo(target))throw new IOException("截图保存失败");
                 }finally{frame.recycle();tmp.delete();}
             }
-            try(DataOutputStream out=new DataOutputStream(new FileOutputStream(new File(dir,"duration")))){out.writeLong(duration);}
             return duration;
-        }finally{retriever.release();}
+        }finally{data.close();retriever.release();}
     }
     static long cachedDuration(File dir,long fallback){try(DataInputStream in=new DataInputStream(new FileInputStream(new File(dir,"duration")))){return in.readLong();}catch(IOException e){return fallback;}}
 }

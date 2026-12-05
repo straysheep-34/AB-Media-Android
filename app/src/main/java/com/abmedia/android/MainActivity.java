@@ -16,12 +16,14 @@ public class MainActivity extends Activity {
     static MainActivity current;
     private WebView web;
     private Cloud cloud;
+    private TimelineController timeline;
     private final ExecutorService executor=Executors.newFixedThreadPool(5);
-    @Override public void onCreate(Bundle state){super.onCreate(state);current=this;cloud=new Cloud(this);web=new WebView(this);setContentView(web);web.setBackgroundColor(0xff121215);
+    @Override public void onCreate(Bundle state){super.onCreate(state);current=this;cloud=new Cloud(this);timeline=new TimelineController(this,cloud);web=new WebView(this);setContentView(web);web.setBackgroundColor(0xff121215);
         WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setMediaPlaybackRequiresUserGesture(true);
         WebViewAssetLoader loader=new WebViewAssetLoader.Builder().addPathHandler("/assets/",new WebViewAssetLoader.AssetsPathHandler(this)).build();
         web.setWebViewClient(new WebViewClient(){
             @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest req){Uri u=req.getUrl();if(!ORIGIN.equals(u.getScheme()+"://"+u.getHost()))return null;
+                if(u.getPath()!=null&&u.getPath().startsWith("/timeline/")){WebResourceResponse image=timeline.image(u.getPath());return image!=null?image:new WebResourceResponse("text/plain","UTF-8",404,"Not Found",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));}
                 if(u.getPath().equals("/web/lixian/master/")||u.getPath().equals("/")){try{Map<String,String> h=new HashMap<>();h.put("Content-Security-Policy","frame-src 'none'; object-src 'none'; base-uri 'self'");return new WebResourceResponse("text/html","UTF-8",200,"OK",h,getAssets().open("desktop.html"));}catch(IOException e){return null;}}
                 return loader.shouldInterceptRequest(u);}
             @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest req){return !ORIGIN.equals(req.getUrl().getScheme()+"://"+req.getUrl().getHost());}
@@ -36,6 +38,8 @@ public class MainActivity extends Activity {
         else if(action.equals("metadata"))answer.put("response",cloud.metadata(p));
         else if(action.equals("metadata/config")){cloud.metadataSettings.load(p.getJSONObject("sources"),true);answer.put("result",Cloud.obj("ok",true));}
         else if(action.equals("metadata/test"))answer.put("result",cloud.testMetadata(p.getString("id")));
+        else if(action.equals("timeline/start"))answer.put("result",timeline.start(p));
+        else if(action.equals("timeline/status"))answer.put("result",timeline.status(p));
         else answer.put("result",cloud.action(action,p));
     }catch(Exception e){try{answer.put("id",new JSONObject(raw).optString("id"));answer.put("error",e.getMessage()==null?"操作失败":e.getMessage());}catch(Exception ignored){}}
         runOnUiThread(()->reply.postMessage(answer.toString()));
@@ -43,5 +47,5 @@ public class MainActivity extends Activity {
     void searchSubtitles(String pick,String title,long duration){web.evaluateJavascript("window.ABSearchSubtitles && window.ABSearchSubtitles("+JSONObject.quote(pick)+","+JSONObject.quote(title)+","+duration+")",null);}
     void refreshPlayback(String pick,java.util.function.Consumer<JSONObject> done,Runnable failed){executor.execute(()->{try{JSONObject result=cloud.resolve(Cloud.obj("pickCode",pick));runOnUiThread(()->done.accept(result));}catch(Exception e){runOnUiThread(failed);}});}
     @Override public void onBackPressed(){if(web!=null&&web.canGoBack())web.goBack();else super.onBackPressed();}
-    @Override protected void onDestroy(){if(current==this)current=null;executor.shutdownNow();if(web!=null)web.destroy();super.onDestroy();}
+    @Override protected void onDestroy(){if(current==this)current=null;if(timeline!=null)timeline.close();executor.shutdownNow();if(web!=null)web.destroy();super.onDestroy();}
 }

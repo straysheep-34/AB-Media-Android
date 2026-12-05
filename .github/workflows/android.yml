@@ -38,6 +38,7 @@ jobs:
           cat frontend-source-parts/part-* | base64 -d > frontend-source.zip
           unzip -q frontend-source.zip
           python3 patch-v06-frontend.py
+          python3 patch-v07-frontend.py
           cp sequentialFallback.test.ts master/115master-2.8.17/apps/monkey/src/utils/jav/__tests__/sequentialFallback.test.ts
           cd master/115master-2.8.17
           pnpm install --frozen-lockfile
@@ -55,10 +56,10 @@ jobs:
           name: android-apksigner-35
           path: apksigner.jar
           if-no-files-found: error
-      - run: cp app/build/outputs/apk/debug/app-debug.apk AB-Media-Android-v0.6.apk
+      - run: cp app/build/outputs/apk/debug/app-debug.apk AB-Media-Android-v0.7.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: AB-Media-Android-v0.6
-          path: AB-Media-Android-v0.6.apk
+          name: AB-Media-Android-v0.7
+          path: AB-Media-Android-v0.7.apk
           if-no-files-found: error
 
