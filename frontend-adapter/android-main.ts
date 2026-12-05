@@ -1,4 +1,6 @@
 import './main'
+import { userSettings } from '@/utils/userSettings'
+userSettings.value.syncMarkersToFileDesc = false
 import { useDataSubtitles } from '@/pages/video/data/useSubtitlesData'
 import { getAvNumber } from '@/utils/getNumber'
 import { desktop } from './bridge'
@@ -19,3 +21,4 @@ Object.assign(window,{ABSearchSubtitles:async(pick:string,title:string,duration:
     await desktop('subtitle/results',{pick,items})
   } catch(e) { await desktop('subtitle/results',{pick,items:[],error:String(e)}) }
 }})
+

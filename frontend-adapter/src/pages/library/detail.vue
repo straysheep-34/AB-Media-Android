@@ -301,7 +301,7 @@
                     {{ displayTitle }}
                   </h1>
 
-                  <!-- 片名备注（可同步写入 115 文件原生备注） -->
+                  <!-- 本地片名备注 -->
                   <div class="flex flex-col gap-1.5">
                     <div v-if="editingMediaNote" class="bg-base-100/50 border-base-content/10 flex flex-col gap-2 rounded-2xl border p-3">
                       <input
@@ -313,14 +313,6 @@
                         @keydown.esc.prevent="cancelEditMediaNote"
                       >
                       <div class="flex flex-wrap items-center justify-between gap-2">
-                        <label class="text-base-content/75 flex cursor-pointer items-center gap-2 text-xs">
-                          <input
-                            v-model="mediaNoteSyncToDrive"
-                            type="checkbox"
-                            class="checkbox checkbox-xs"
-                          >
-                          <span>同步写入 115 文件原生备注（自动保留打点）</span>
-                        </label>
                         <div class="flex items-center gap-1.5">
                           <button
                             type="button"
@@ -363,7 +355,7 @@
                         class="text-base-content/50 hover:text-base-content/80 cursor-pointer text-xs transition-colors"
                         @click="startEditMediaNote"
                       >
-                        + 添加片名备注（可同步至 115 文件备注）
+                        + 添加本地片名备注
                       </button>
                     </div>
                   </div>
@@ -612,7 +604,7 @@ const activeFile = computed(() => displayedFiles.value[activeFileIndex.value] ??
 const mediaNote = computed(() => store.getMediaNote(mediaKey.value))
 const editingMediaNote = shallowRef(false)
 const mediaNoteDraft = shallowRef('')
-const mediaNoteSyncToDrive = shallowRef(true)
+const mediaNoteSyncToDrive = shallowRef(false)
 const savingMediaNote = shallowRef(false)
 let lastSyncedNoteKey = ''
 
@@ -626,7 +618,7 @@ watch(
     if (token === lastSyncedNoteKey)
       return
     lastSyncedNoteKey = token
-    void store.syncMediaNoteFromDrive(key, fid)
+    // Keep notes local.
   },
   { immediate: true },
 )
@@ -1147,3 +1139,4 @@ function playAt(pickCode: string, seconds = 0) {
   store.openPlayerOverlay(pickCode, t > 0 ? t : undefined)
 }
 </script>
+

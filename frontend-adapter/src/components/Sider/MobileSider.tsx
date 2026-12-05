@@ -81,11 +81,11 @@ const MobileSider = defineComponent({
             data-ui-mobile-sider
             class={[
               ...scrollbar(),
-              'flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4',
+              'flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4 pb-4',
             ]}
           >
             {slots.default?.()}
-            <div class="mt-auto flex w-full shrink-0 flex-col gap-2 pt-4">
+            <div class="flex w-full shrink-0 flex-col gap-2 pt-4">
               {slots.left?.()}
               <Button
                 variant="ghost"
@@ -122,3 +122,4 @@ const MobileSider = defineComponent({
 })
 
 export default MobileSider
+

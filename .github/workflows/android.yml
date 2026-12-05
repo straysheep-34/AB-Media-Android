@@ -26,7 +26,25 @@ jobs:
           test -x "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" 'platforms;android-35' 'build-tools;35.0.0'
-      - run: cat frontend-parts/part-* | base64 -d > frontend.zip && unzip -o frontend.zip -d app/src/main/assets
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.19.0'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '9.15.9'
+      - name: Build local library frontend
+        shell: bash
+        run: |
+          cat frontend-source-parts/part-* | base64 -d > frontend-source.zip
+          unzip -q frontend-source.zip
+          cd master/115master-2.8.17
+          pnpm install --frozen-lockfile
+          cd apps/monkey
+          pnpm exec vitest run --project unit src/utils/mediaIndex/__tests__/localLibraryExclusion.test.ts
+          pnpm exec vite build --config vite.android.config.ts
+          cd ../../../..
+          python3 package_frontend.py
+          unzip -o frontend.zip -d app/src/main/assets
       - run: gradle --no-daemon :app:assembleDebug
       - name: Export Android signing utility (no private key)
         run: cp "$ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar" apksigner.jar
@@ -35,9 +53,10 @@ jobs:
           name: android-apksigner-35
           path: apksigner.jar
           if-no-files-found: error
-      - run: cp app/build/outputs/apk/debug/app-debug.apk AB-Media-Android-v0.4.apk
+      - run: cp app/build/outputs/apk/debug/app-debug.apk AB-Media-Android-v0.5.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: AB-Media-Android-v0.4
-          path: AB-Media-Android-v0.4.apk
+          name: AB-Media-Android-v0.5
+          path: AB-Media-Android-v0.5.apk
           if-no-files-found: error
+

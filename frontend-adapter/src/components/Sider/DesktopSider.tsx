@@ -49,6 +49,8 @@ const DesktopSider = defineComponent({
           w-[calc(var(--sider-width)-var(--spacing)*2)]
           shrink-0
           flex-col
+          overflow-y-auto
+          overscroll-contain
           rounded-2xl
           px-4
           pb-4
@@ -56,7 +58,7 @@ const DesktopSider = defineComponent({
         "
       >
         {slots.default?.()}
-        <div class="mt-auto flex w-full shrink-0 flex-col gap-2">
+        <div class="flex w-full shrink-0 flex-col gap-2 pt-4">
           {slots.left?.()}
           <Button
             variant="ghost"
@@ -89,3 +91,4 @@ const DesktopSider = defineComponent({
 })
 
 export default DesktopSider
+
