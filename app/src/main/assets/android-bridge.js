@@ -1,0 +1,6 @@
+(() => {
+  const original=window.fetch.bind(window), pending=new Map();let counter=0;
+  ABNative.onmessage=e=>{const m=JSON.parse(e.data),p=pending.get(m.id);if(!p)return;pending.delete(m.id);clearTimeout(p.timer);if(m.error)p.reject(new Error(m.error));else p.resolve(m)};
+  window.ABRequest=(action,data)=>new Promise((resolve,reject)=>{const id=String(++counter),timer=setTimeout(()=>{pending.delete(id);reject(new Error('操作超时'))},240000);pending.set(id,{resolve,reject,timer});ABNative.postMessage(JSON.stringify({id,action,data}));});
+  window.fetch=async (input,init)=>{const u=new URL(typeof input==='string'?input:input.url,location.href);if(u.origin!==location.origin||!u.pathname.startsWith('/api/'))return original(input,init);try{const m=await ABRequest(u.pathname.slice(5),JSON.parse(init?.body||'{}'));if(m.response){const b=atob(m.response.body),v=new Uint8Array(b.length);for(let i=0;i<b.length;i++)v[i]=b.charCodeAt(i);return new Response(v,{status:200,headers:m.response.headers});}return new Response(JSON.stringify(m.result),{status:200,headers:{'Content-Type':'application/json'}})}catch(e){return new Response(JSON.stringify({error:e.message}),{status:400,headers:{'Content-Type':'application/json'}})}};
+})();
