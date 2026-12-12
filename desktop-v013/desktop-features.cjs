@@ -6,21 +6,27 @@ const desktopFeatures = (() => {
   const save = () => fs.writeFileSync(prefs,JSON.stringify(settings));
   const jobs = new Map(), subtitles = new Map();
   const player = path.join(root,'ABPlayer.exe');
-  const https=require('node:https'), dns=require('node:dns'), {Readable}=require('node:stream');
+  const httpTransport=require('node:http'),https=require('node:https'),dns=require('node:dns'),net=require('node:net'), {Readable}=require('node:stream');
+  function publicIPv4(address) {
+    if(net.isIP(address)!==4)return false;
+    const [a,b,c]=address.split('.').map(Number);
+    return a>0&&a<224&&a!==10&&a!==127&&!(a===100&&b>=64&&b<=127)&&!(a===169&&b===254)&&!(a===172&&b>=16&&b<=31)&&!(a===192&&(b===168||b===0))&&!(a===198&&(b===18||b===19||b===51&&c===100))&&!(a===203&&b===0&&c===113);
+  }
   function lookupPublic(host, options, callback) {
     dns.lookup(host,{family:4,all:true},(error,addresses)=>{
       if(error)return callback(error);
-      const records=addresses.filter(({address})=>{
-        const [a,b,c]=address.split('.').map(Number);
-        return a>0&&a<224&&a!==10&&a!==127&&!(a===100&&b>=64&&b<=127)&&!(a===169&&b===254)&&!(a===172&&b>=16&&b<=31)&&!(a===192&&(b===168||b===0))&&!(a===198&&(b===18||b===19||b===51&&c===100))&&!(a===203&&b===0&&c===113);
-      });
+      const records=addresses.filter(({address})=>publicIPv4(address));
       if(!records.length||records.length!==addresses.length)return callback(Error('来源必须指向公开网络'));
       if(options.all)return callback(null,records);
       callback(null,records[0].address,4);
     });
   }
   const request=(url,opts={})=>new Promise((resolve,reject)=>{
-    const req=https.request(url,{method:opts.method||'GET',headers:opts.headers,signal:opts.signal,lookup:lookupPublic},res=>{
+    const target=new URL(url);
+    if(!['http:','https:'].includes(target.protocol)||target.username||target.password||net.isIP(target.hostname.replace(/^\[|\]$/g,''))&&!publicIPv4(target.hostname))return reject(Error('来源必须指向公开 HTTP(S) 网络'));
+    // The media address is issued by 115. Metadata callers still enforce HTTPS.
+    const transport=target.protocol==='https:'?https:httpTransport;
+    const req=transport.request(target,{method:opts.method||'GET',headers:opts.headers,signal:opts.signal,lookup:lookupPublic},res=>{
       const noBody=opts.method==='HEAD'||[204,205,304].includes(res.statusCode);
       if(noBody)res.resume();
       resolve(new Response(noBody?null:Readable.toWeb(res),{status:res.statusCode,statusText:res.statusMessage,headers:res.headers}));
@@ -84,8 +90,10 @@ const desktopFeatures = (() => {
       const executable=settings.player;
       if(!executable||!fs.existsSync(executable))throw Error('请先选择本地播放器');
       if(p.searching)for(let i=0;i<40&&!sub.done;i++)await new Promise(resolve=>setTimeout(resolve,200));
-      const file=sub.items[0]?.Path, url=sources[0].Url;
+      const file=sub.items[0]?.Path;
       const name=path.basename(executable).toLowerCase();
+      // MPV already supports the 115 User-Agent. Other players use our range-capable proxy.
+      const url=name.startsWith('mpv')?sources[0].Url:playbackStreams.register(sources,{...p,fileName:p.fileName||names.get(pick)}).sources[0].url;
       let args;
       if(name.startsWith('mpv'))args=['--user-agent=ABMediaDemo/1.0','--start='+start,...(file?['--sub-file='+file]:[]),'--',url];
       else if(name==='vlc.exe')args=['--http-user-agent=ABMediaDemo/1.0','--start-time='+start,...(file?['--sub-file='+file]:[]),url];

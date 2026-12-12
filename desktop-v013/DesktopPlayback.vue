@@ -1,7 +1,7 @@
 <template>
   <div v-if="active" data-theme="dark" class="fixed inset-0 z-[2147483000] bg-black">
     <XPlayer
-      :key="active.request"
+      :key="active.request + ':' + decoderAttempt"
       class="h-full w-full"
       v-model:show-playlist="preferences.showPlaylist"
       v-model:theatre="preferences.theatre"
@@ -45,6 +45,8 @@
 import { shallowRef, onMounted, onUnmounted } from 'vue'
 import XPlayer from '@/components/XPlayer/index.vue'
 import type { VideoSource, Subtitle } from '@/components/XPlayer/types'
+import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
+import { PlayerCoreType } from '@/components/XPlayer/hooks/playerCore/types'
 import { I, Icon } from '@/icons'
 import { usePreferences } from '@/pages/video/data/usePreferences'
 import { useDataSubtitles } from '@/pages/video/data/useSubtitlesData'
@@ -58,6 +60,7 @@ const preferences = usePreferences()
 const data = { sources: shallowRef<VideoSource[]>([]), subtitles: shallowRef<Subtitle[]|null>(null), ready: shallowRef(false), loading: shallowRef(false) }
 const search=useDataSubtitles()
 const error=shallowRef('')
+const decoderAttempt=shallowRef(0)
 let revision=0
 function close(){
   ++revision
@@ -73,7 +76,31 @@ function nativeFallback(){
   void desktop('stream/close',{ticket:current.ticket,preserve:true}).catch(()=>{})
   if(current.request)sendNative('play:'+current.request)
 }
-function playError(){error.value='当前视频无法由网页内核解码，可尝试右上角 MPV 解码。'}
+async function playError([ctx, cause]: [PlayerContext, unknown]){
+  const current=active.value
+  if(!current)return
+  const token=revision
+  const source=ctx?.source?.current.value
+  const diagnostic=await desktop('stream/status',{ticket:current.ticket}).catch(()=>({}))
+  if(token!==revision||active.value!==current)return
+  if(diagnostic.status>=400||diagnostic.error){
+    error.value=diagnostic.status?'115 视频请求失败（HTTP '+diagnostic.status+'）':'原画网络请求失败（'+diagnostic.error+'）'
+    return
+  }
+  if(decoderAttempt.value===0&&source?.type==='auto'&&ctx.playerCore.value?.type===PlayerCoreType.Native){
+    // Browser codec support may differ from MPV; keep XPlayer and retry
+    // through its own software/wasm demuxing and decoding core.
+    decoderAttempt.value=1
+    const start=Math.max(current.start,ctx.playerCore.value?.currentTime||0)
+    const compatible={...source,desktopSoftware:true}
+    data.sources.value=data.sources.value.map(s=>s.quality===source.quality?compatible:s)
+    active.value={...current,start}
+    error.value=''
+    return
+  }
+  const detail=cause instanceof Error?cause.message:'浏览器解码失败'
+  error.value='原画已连接，但 XPlayer 无法解码：'+detail.slice(0,140)+'。可使用 MPV 备用解码。'
+}
 async function play(event: Event){
   const payload=(event as CustomEvent<Playback>).detail
   const token=++revision
@@ -82,7 +109,7 @@ async function play(event: Event){
   preferences.value.autoLoadSubtitle=true;preferences.value.autoLoadThumbnails=false
   preferences.value.showPlaylist=false;preferences.value.theatre=false
   data.sources.value=payload.sources;data.subtitles.value=null;data.ready.value=false;data.loading.value=true
-  error.value='';active.value=payload
+  error.value='';decoderAttempt.value=0;active.value=payload
   sendNative('player:open')
   try {
     const items=await search.execute(0,payload.pick,payload.title,getAvNumber(payload.title)||payload.title.replace(/\.[^.]+$/,''),0)

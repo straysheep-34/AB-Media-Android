@@ -52,3 +52,6 @@ update('components/Preferences/PreferencesContent.tsx',preferences)
 def boot(s):
     return replace_once(s,'userSettings.value.enableFilelistPreview = false','userSettings.value.enableFilelistPreview = false\n  userSettings.value.enableCinemaLibrary = false')
 update('desktop/main.ts',boot)
+def sources(s):
+    return replace_once(s,"    if (source.type === 'hls') {","    if ((source as VideoSource & { desktopSoftware?: boolean }).desktopSoftware) return PlayerCoreType.AvPlayer\n    if (source.type === 'hls') {")
+update('components/XPlayer/hooks/useSources.ts',sources)
