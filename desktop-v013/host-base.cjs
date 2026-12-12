@@ -1,0 +1,92 @@
+// AB Media Desktop: localhost-only bridge for the original 115Master UI.
+const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),cp=require('node:child_process');
+const root=__dirname,port=53911,origin=`http://127.0.0.1:${port}`,token=crypto.randomBytes(32).toString('hex');
+const assets=JSON.parse(fs.readFileSync(path.join(root,'frontend.json'),'utf8'));
+const wait=ms=>new Promise(r=>setTimeout(r,ms)), enc=x=>new URLSearchParams(x).toString();
+const good=x=>({state:true,code:0,message:'',...x});
+// 115 directory IDs can exceed JavaScript's 53-bit integer precision.
+// Keep integer IDs as exact decimal strings before converting the response.
+const idFields=new Set(['cid','pid','fid','id','p_cid','parent_id','file_id','folder_id','uid','user_id']);
+function parse115(text){return JSON.parse(text,(key,value,context)=>{if(idFields.has(key)&&typeof value==='number'&&context&&/^\d+$/.test(context.source))return context.source;return value;});}
+function validateDirectory(response,cid){
+  const expected=String(cid),reported=response.cid==null?null:String(response.cid);
+  const last=Array.isArray(response.path)&&response.path.length?response.path[response.path.length-1]:null;
+  const breadcrumb=last&&(last.cid??last.id)!=null?String(last.cid??last.id):null;
+  const parents=response.data.map(item=>item.pid??item.parent_id).filter(x=>x!=null&&String(x)!=='').map(String);
+  // For cur=1 each item is a direct child. Never import foreign directory rows.
+  if(parents.some(p=>p!==expected))throw Error(`115 返回了其他目录的文件（请求 ${expected}，父目录 ${parents.find(p=>p!==expected)}）`);
+  if(reported!==null&&reported!==expected&&breadcrumb!==expected&&!(parents.length>0&&parents.length===response.data.length))throw Error(`115 返回目录不匹配（请求 ${expected}，返回 ${reported}，路径 ${breadcrumb??'无'}）`);
+}
+let access='',refresh='',expiry=0,uid='',challenge=null,refreshing=null;
+const previousRoots=['ABMedia-Desktop-v07','ABMedia-Desktop-v011','ABMedia-Desktop-v08','ABMedia-Desktop-v09','ABMedia-Desktop-v010'].map(n=>path.join(path.dirname(root),n));
+const dataRoot=process.platform==='win32'?(previousRoots.find(p=>fs.existsSync(path.join(p,'browser-profile'))||fs.existsSync(path.join(p,'session.dat')))||root):root;
+const sessionFile=path.join(dataRoot,'session.dat');
+function crypt(mode,input){const r=cp.spawnSync(path.join(root,'ABPlayer.exe'),[`--session-${mode}`],{input,windowsHide:true,maxBuffer:1024*1024,timeout:10000});if(r.status!==0||!r.stdout?.length)throw Error('Windows DPAPI unavailable');return r.stdout;}
+function persist(){if(process.platform!=='win32')return;try{const data=crypt('protect',Buffer.from(JSON.stringify({access,refresh,expiry,uid})));fs.writeFileSync(sessionFile,data);}catch{}}
+function restore(){if(process.platform!=='win32'||!fs.existsSync(sessionFile))return;try{const s=JSON.parse(crypt('unprotect',fs.readFileSync(sessionFile)).toString('utf8'));if(s.access&&s.refresh){access=s.access;refresh=s.refresh;expiry=Number(s.expiry)||0;uid=String(s.uid||'');}}catch{}}
+restore();
+const scans=new Map(),names=new Map(),paths=new Map([['0',[{cid:'0',name:'根目录',pid:'0'}]]]);
+const allowed=['avmoo.shop','netcdn.space','avdbapi.com','movie.douban.com','doubanio.com','api.themoviedb.org','image.tmdb.org','115masterfusion-tmdb-img.xyzpark.com','javbus.com','javdb.com','javlibrary.com','jav321.com','avbase.net','mgstage.com','dmm.co.jp','dmm.com','minnano-av.com','jdbstatic.com','missav.ws','fourhoi.com','fd2ppv.cc','contents.fc2.com','fc2.com','xximgs.cc','fastly.jsdelivr.net','cdn.jsdelivr.net','raw.githubusercontent.com','githubusercontent.com','subtitlecat.com','avsubtitles.com','aiyi1.com','api-shoulei-ssl.xunlei.com','subtitle.v.geilijiasu.com'];
+function allowedUrl(raw){const u=new URL(raw);if(u.protocol!=='https:'||u.username||u.password||u.port||!allowed.some(h=>u.hostname===h||u.hostname.endsWith('.'+h))&&!desktopFeatures.permits(u.origin))throw Error('该来源未加入本地公开资料请求列表');return u;}
+async function request(url,{method='GET',body,auth=false}={}){const headers={'User-Agent':'ABMediaDesktop/0.9','Accept':'application/json'};if(body)headers['Content-Type']='application/x-www-form-urlencoded';if(auth){await ensure();headers.Authorization=`Bearer ${access}`;}const r=await fetch(url,{method,body,headers,signal:AbortSignal.timeout(25000),redirect:'error'});if(!r.ok)throw Error(`115 HTTP ${r.status}`);const j=parse115(await r.text());if(!(j.state===true||String(j.state)==='1')||(j.code!=null&&String(j.code)!=='0'))throw Error(`115 返回：${j.message||j.msg||j.code||'请求失败'}`);return j;}
+function setTokens(data){if(!data?.access_token||!data?.refresh_token)throw Error('115 没有返回有效授权');access=data.access_token;refresh=data.refresh_token;expiry=Date.now()+Number(data.expires_in||3600)*1000;uid=String(data.user_id||data.uid||uid||'');persist();}
+async function ensure(){if(!access)throw Error('请扫码连接 115');if(Date.now()<expiry-120000)return;if(!refreshing)refreshing=request('https://passportapi.115.com/open/refreshToken',{method:'POST',body:enc({refresh_token:refresh})}).then(r=>setTokens(r.data)).finally(()=>refreshing=null);await refreshing;}
+async function startLogin(clientId){if(!/^\d{3,20}$/.test(String(clientId)))throw Error('请输入已获授权的数字 Client ID');const verifier=crypto.randomBytes(48).toString('base64url'),cc=crypto.createHash('sha256').update(verifier).digest('base64');const r=await request('https://passportapi.115.com/open/authDeviceCode',{method:'POST',body:enc({client_id:clientId,code_challenge:cc,code_challenge_method:'sha256'})});const d=r.data;const img=await fetch('https://qrcodeapi.115.com/api/1.0/web/1.0/qrcode?'+enc({uid:d.uid}),{signal:AbortSignal.timeout(15000)});if(!img.ok)throw Error('二维码获取失败');const id=crypto.randomBytes(16).toString('hex');challenge={id,verifier,uid:d.uid,time:d.time,sign:d.sign,expiry:Date.now()+250000};return {id,qr:'data:image/png;base64,'+Buffer.from(await img.arrayBuffer()).toString('base64')};}
+async function pollLogin(id){const c=challenge;if(!c||c.id!==id||Date.now()>c.expiry)return {done:true,message:'二维码已经过期'};const d=(await request('https://qrcodeapi.115.com/get/status/?'+enc({uid:c.uid,time:c.time,sign:c.sign}))).data;const s=String(d.status);if(s==='2'){const r=await request('https://passportapi.115.com/open/deviceCodeToToken',{method:'POST',body:enc({uid:c.uid,code_verifier:c.verifier})});setTokens(r.data);challenge=null;scans.clear();directoryCache.clear();names.clear();paths.clear();paths.set('0',[{cid:'0',name:'根目录',pid:'0'}]);return {connected:true,done:true,message:'授权成功'};}return {connected:false,done:s==='-1'||s==='-2',message:s==='1'?'已扫码，请在 115 App 确认':s==='-1'||s==='-2'?'二维码失效或取消':'等待扫码确认'};}
+const video=/\.(mp4|mkv|avi|mov|wmv|m4v|ts|m2ts|webm|flv|rmvb|mpg|mpeg|3gp|iso)$/i;
+function mapFile(f,cid){const folder=f.Folder===true,id=String(f.Id||''),name=String(f.Name||''),parent=String(f.Parent||cid);const raw={fc:folder?0:1,n:name,ns:name,pid:parent,pc:String(f.Pick||''),s:Number(f.Size)||0,t:Number(f.Modified)||0,tu:Number(f.Modified)||0,sha:String(f.Hash||''),iv:Number(f.Video)===1||video.test(name)?1:0,ico:name.split('.').pop()||'',m:Number(f.Star)||0,play_long:Number(f.Duration)||0,fl:Array.isArray(f.Labels)?f.Labels:[]};if(folder){raw.cid=id;const p=paths.get(parent)||paths.get(cid);if(p)paths.set(id,[...p,{cid:id,name,pid:parent}]);}else{raw.fid=id;raw.cid=parent;if(raw.pc)names.set(raw.pc,name);}return raw;}
+async function mountCall(action,params){await ensure();return new Promise((resolve,reject)=>{const child=cp.spawn(path.join(root,'ABMount.exe'),[],{stdio:['pipe','pipe','ignore'],windowsHide:true});let size=0,parts=[],done=false;const finish=(err,value)=>{if(done)return;done=true;clearTimeout(timer);if(err)reject(err);else resolve(value)};const timer=setTimeout(()=>{child.kill();finish(Error('旧 Demo 挂载读取超时'))},180000);child.on('error',()=>finish(Error('无法启动旧 Demo 挂载组件 ABMount.exe')));child.stdout.on('data',chunk=>{size+=chunk.length;if(size>64*1024*1024){child.kill();finish(Error('目录数据过大'));return;}parts.push(chunk)});child.on('close',code=>{try{const r=JSON.parse(Buffer.concat(parts).toString('utf8'));if(code!==0||r.error)throw Error(r.error||'旧 Demo 挂载失败');finish(null,r)}catch(e){finish(e)}});child.stdin.on('error',()=>{});child.stdin.end(JSON.stringify({action,access,...params}));});}
+const directoryCache=new Map();
+async function mountList(cid,refresh=false){const hit=directoryCache.get(cid);if(hit&&!refresh&&Date.now()-hit.t<60000)return hit.task;const task=mountCall('list',{cid}).then(r=>{if(!Array.isArray(r.items))throw Error('旧 Demo 返回目录格式异常');const list=r.items.map(f=>mapFile(f,cid));directoryCache.set(cid,{t:Date.now(),task:Promise.resolve(list)});return list}).catch(e=>{directoryCache.delete(cid);throw e});directoryCache.set(cid,{t:Date.now(),task});return task;}
+async function page(cid,offset=0,limit=100){const list=await mountList(cid,offset===0);return {data:list.slice(offset,offset+limit),count:list.length,path:paths.get(String(cid))||[]};}
+async function scan(cid){const cached=scans.get(cid);if(cached&&Date.now()-cached.t<60000)return cached.task;const task=(async()=>{const queue=[cid],seen=new Set(),all=[];while(queue.length){const next=queue.shift();if(seen.has(next))continue;seen.add(next);if(seen.size>3000)throw Error('扫描目录超过 3000 个，请缩小挂载范围');const list=await mountList(next,true);for(const f of list){if(f.fc===0&&f.cid&&f.cid!==next)queue.push(f.cid);else if(f.fc===1)all.push(f);}if(all.length>100000)throw Error('扫描文件超过 10 万，请分目录导入');await wait(300);}return all;})();scans.set(cid,{t:Date.now(),task});try{const result=await task;scans.set(cid,{t:Date.now(),task:Promise.resolve(result)});return result}catch(e){scans.delete(cid);throw e;}}
+async function files(p){const cid=String(p.cid??'0'),offset=Math.max(0,Number(p.offset)||0),limit=Math.min(1150,Math.max(1,Number(p.limit)||100));if(!/^\d+$/.test(cid))throw Error('无效目录');if(String(p.cur)==='0'||p.search_value!=null){if(offset===0)scans.delete(cid);let list=await scan(cid);if(Number(p.type)===4)list=list.filter(f=>f.iv===1);if(p.search_value)list=list.filter(f=>f.n.toLowerCase().includes(String(p.search_value).toLowerCase()));if(p.suffix)list=list.filter(f=>f.ico.toLowerCase()===String(p.suffix).toLowerCase());list=list.slice().sort((a,b)=>(b.t-a.t));return good({data:list.slice(offset,offset+limit),count:list.length,offset,order:'user_ptime',is_asc:0,path:paths.get(cid)||[]});}const r=await page(cid,offset,Math.min(100,limit));return good({...r,offset});}
+function mediaUrl(s){try{const u=new URL(s.startsWith('//')?'https:'+s:s);return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password?u.href:null}catch{return null;}}
+async function play(p){await ensure();const pick=String(p.pickCode||'');if(!/^[a-zA-Z0-9_-]{1,128}$/.test(pick))throw Error('无效播放标识');const resolved=await mountCall('resolve',{pick});const sources=resolved.sources||[];if(!sources.length)throw Error('115 没有返回可用播放源');const file=path.join(root,`play-${crypto.randomBytes(12).toString('hex')}.json`);fs.writeFileSync(file,JSON.stringify({Title:names.get(pick)||'115 原画播放',Sources:sources,Start:Number(p.startTime)||0}));const proc=cp.spawn(path.join(root,'ABPlayer.exe'),[file],{stdio:'ignore',windowsHide:false});proc.on('error',()=>{try{fs.unlinkSync(file)}catch{}});return {started:true};}
+let activeMetadata=0;
+async function metadata(p,res){
+  // Public metadata transport only. Never send 115 credentials or site login cookies.
+  if(activeMetadata>=5)throw Error('资料请求较多，请稍后重试');activeMetadata++;
+  try{
+    let method=String(p.method||'GET').toUpperCase(),u=allowedUrl(p.url),payload;
+    const headers={'User-Agent':'ABMediaDesktop/0.11','Accept':String(p.headers?.Accept||p.headers?.accept||'*/*').slice(0,500)};
+    const referer=p.headers?.Referer||p.headers?.referer;
+    if(typeof referer==='string'){try{headers.Referer=allowedUrl(referer).href}catch{}}
+    if(method==='POST'){
+      payload=String(p.data||'');if(payload.length>65536)throw Error('资料请求过大');
+      if(u.hostname==='jp.jav321.com'&&u.pathname==='/search'){
+        const params=new URLSearchParams(payload);if([...params.keys()].some(k=>k!=='sn')||!params.get('sn'))throw Error('无效公开搜索参数');
+        headers['Content-Type']='application/x-www-form-urlencoded; charset=UTF-8';
+      }else if(u.hostname==='api.video.dmm.co.jp'&&u.pathname==='/graphql'){
+        const body=JSON.parse(payload);if(typeof body.query!=='string'||!/^query\s+FanzaSearch\s*\(/.test(body.query.trim())||/\b(?:mutation|subscription)\b/i.test(body.query)||typeof body.variables?.word!=='string')throw Error('仅支持原版公开资料查询');
+        headers['Content-Type']='application/json';
+      }else if(u.hostname==='avmoo.shop'&&!u.search){
+        const args=JSON.parse(payload),query=args?.[0];
+        const search=u.pathname==='/jav/data/api/search'&&args?.length===3&&query&&Object.keys(query).length===2&&typeof query.search==='string'&&/^[A-Za-z0-9 _-]{1,128}$/.test(query.search)&&query.lang==='ja'&&args[1]===60&&args[2]===1;
+        const movie=u.pathname==='/jav/data/api/getMovie'&&args?.length===2&&typeof query==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(query)&&args[1]==='ja';
+        if(!Array.isArray(args)||!search&&!movie)throw Error('无效 AVMOO 搜索请求');
+        headers['Content-Type']='application/json';
+        headers.Referer=desktopFeatures.rewrite(u).origin+'/';
+      }else throw Error('该来源不支持 POST 资料查询');
+    }else if(!['GET','HEAD'].includes(method))throw Error('本地资料连接仅支持公开读取');
+    let r,finalUrl=u.href;
+    const timeout=Math.min(25000,Math.max(1000,Number(p.timeout)||18000)),signal=AbortSignal.timeout(timeout);
+    for(let i=0;i<5;i++){
+      u=desktopFeatures.rewrite(u);finalUrl=u.href;r=await desktopFeatures.request(u,{method,headers,body:method==='POST'?payload:undefined,redirect:'manual',signal});
+      if(p.redirect==='manual'||!(r.status>=300&&r.status<400&&r.headers.has('location')))break;
+      const next=allowedUrl(new URL(r.headers.get('location'),u).href);
+      if(method==='POST'&&[301,302,303].includes(r.status)){method='GET';payload=undefined;delete headers['Content-Type'];}
+      else if(method==='POST'&&next.origin!==u.origin)throw Error('公开搜索请求重定向到其他站点');
+      if(next.origin!==u.origin)delete headers.Referer;await r.body?.cancel();u=next;
+    }
+    const type=r.headers.get('content-type')||'application/octet-stream';if(Number(r.headers.get('content-length'))>20*1024*1024)throw Error('资料文件过大');
+    const parts=[];let size=0;if(r.body)for await(const chunk of r.body){size+=chunk.length;if(size>20*1024*1024)throw Error('资料文件过大');parts.push(chunk)}
+    const responseHeaders=['content-type: '+type,'content-length: '+size];for(const key of ['location','cache-control','etag','last-modified']){const value=r.headers.get(key);if(value)responseHeaders.push(key+': '+value)}
+    res.writeHead(200,{'Content-Type':type,'X-Upstream-Status':String(r.status),'X-Upstream-Status-Text':r.statusText||'OK','X-Upstream-Headers':encodeURIComponent(responseHeaders.join('\r\n')),'X-Upstream-Final-Url':encodeURIComponent(finalUrl),'Cache-Control':'no-store'});res.end(Buffer.concat(parts));
+  }finally{activeMetadata--;}
+}
+const json=(res,status,p)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(p));};
+async function body(req){const pieces=[];let size=0;for await(const c of req){size+=c.length;if(size>16*1024*1024)throw Error('请求过大');pieces.push(c);}return JSON.parse(Buffer.concat(pieces).toString('utf8')||'{}');}
+const server=http.createServer(async(req,res)=>{try{if(req.headers.host!==`127.0.0.1:${port}`){json(res,403,{error:'本地连接无效'});return;}const url=new URL(req.url,origin);if(url.pathname.startsWith('/api/')){if(req.method!=='POST'||req.headers['x-ab-desktop']!==token||(req.headers.origin&&req.headers.origin!==origin)){json(res,403,{error:'仅允许本地应用连接'});return;}const p=await body(req);const a=url.pathname.slice(5);let r=await desktopFeatures.dispatch(a,p);if(r!==undefined){json(res,200,r);return;}switch(a){case 'status':r={connected:!!access,uid};break;case 'login/start':r=await startLogin(p.clientId);break;case 'login/poll':r=await pollLogin(p.id);break;case 'logout':access=refresh=uid='';challenge=null;scans.clear();directoryCache.clear();names.clear();paths.clear();paths.set('0',[{cid:'0',name:'根目录',pid:'0'}]);try{fs.unlinkSync(sessionFile)}catch{}r={state:true};break;case 'files':r=await files(p);break;case 'play':r=await play(p);break;case 'metadata':await metadata(p,res);return;default:json(res,404,{error:'不支持的本地操作'});return;}json(res,200,r);return;}if(req.method!=='GET'){json(res,405,{});return;}if(desktopFeatures.image(url.pathname,res))return;const name=url.pathname==='/'||url.pathname==='/web/lixian/master/'?'desktop.html':url.pathname.replace(/^\//,'');const item=assets[name];if(!item){res.writeHead(404);res.end('Not found');return;}let data=Buffer.from(item.data,'base64');if(name==='desktop.html')data=Buffer.from(data.toString().replace('<head>',`<head><script>window.AB_DESKTOP_TOKEN=${JSON.stringify(token)}</script><meta name="referrer" content="no-referrer">`));res.writeHead(200,{'Content-Type':item.type,'Cache-Control':name==='desktop.html'?'no-store':'public,max-age=86400','X-Content-Type-Options':'nosniff'});res.end(data);}catch(e){if(!res.headersSent)json(res,400,{error:e?.message||'操作失败'});else res.end();}});
+function openDesktop(){const dirs=[process.env['ProgramFiles(x86)'],process.env.ProgramFiles,process.env.LOCALAPPDATA].filter(Boolean);const paths=dirs.flatMap(d=>[path.join(d,'Microsoft','Edge','Application','msedge.exe'),path.join(d,'Google','Chrome','Application','chrome.exe')]);const browser=paths.find(p=>fs.existsSync(p));if(!browser)throw Error('请安装 Microsoft Edge 或 Chrome');const proc=cp.spawn(browser,[`--app=${origin}/web/lixian/master/`,`--user-data-dir=${path.join(dataRoot,'browser-profile')}`,'--no-first-run','--disable-default-apps'],{stdio:'ignore',windowsHide:false,detached:false});proc.on('exit',()=>setTimeout(()=>server.close(()=>process.exit(0)),1000));proc.on('error',()=>server.close(()=>process.exit(1)));}
+server.on('error',e=>{console.error('AB Media host:',e.message);process.exit(1)});server.listen(port,'127.0.0.1',()=>{console.log('AB Media local desktop ready');if(process.platform==='win32'&&!process.argv.includes('--test'))try{openDesktop()}catch(e){console.error(e.message);server.close(()=>process.exit(1))}});
