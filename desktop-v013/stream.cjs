@@ -4,7 +4,7 @@ const playbackStreams = (() => {
   function register(sources,p){
     const ticket=crypto.randomBytes(18).toString('hex');
     const session={urls:new Map(),reverse:new Map(),updated:Date.now(),request:null};
-    for(const [key,item] of sessions)if(Date.now()-item.updated>6*3600000||sessions.size>=8)sessions.delete(key);
+    for(const [key,item] of sessions)if(Date.now()-item.updated>6*3600000||sessions.size>=8)close(key);
     sessions.set(ticket,session);
     function add(raw){
       const url=new URL(raw);

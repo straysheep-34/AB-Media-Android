@@ -79,6 +79,7 @@ internal sealed class Shell : Form {
         browser.Source=new Uri(Origin+"/web/lixian/master/");
     }
     void Handle(string message){
+        if(message=="window:state"){browser.CoreWebView2.PostWebMessageAsJson(System.Text.Json.JsonSerializer.Serialize(new{type="windowState",fullscreen=webPlayback?previousFull:full}));return;}
         if(message=="window:full"){full=true;ApplyWindow();return;}
         if(message=="window:normal"){full=false;ApplyWindow();return;}
         if(message=="exit"){Close();return;}

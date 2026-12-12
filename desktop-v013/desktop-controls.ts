@@ -18,6 +18,10 @@ export function setExternal(value: boolean) {
 }
 webview()?.addEventListener('message', async (event: MessageEvent) => {
   const result = event.data
+  if (result?.type === 'windowState' && typeof result.fullscreen === 'boolean') {
+    desktopFullscreen.value = result.fullscreen
+    localStorage.setItem('ab.desktop.fullscreen', String(result.fullscreen))
+  }
   if (result?.type === 'playerSelected') {
     try {
       await desktop('player/path', { path: result.path })
@@ -26,3 +30,4 @@ webview()?.addEventListener('message', async (event: MessageEvent) => {
     } catch (e) { window.alert(String(e)) }
   }
 })
+sendNative('window:state')

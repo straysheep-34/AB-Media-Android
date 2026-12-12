@@ -86,7 +86,7 @@ async function play(event: Event){
   sendNative('player:open')
   try {
     const items=await search.execute(0,payload.pick,payload.title,getAvNumber(payload.title)||payload.title.replace(/\.[^.]+$/,''),0)
-    if(token===revision)data.subtitles.value=items.map((s,i)=>({...s,default:i===0||s.default}))
+    if(token===revision)data.subtitles.value=items.map((s,i)=>({...s,default:items.some(item=>item.default)?s.default:i===0}))
     if(token===revision&&payload.request){
       const results=await Promise.all(items.slice(0,12).filter(s=>s.raw&&s.raw.size<800000).map(async s=>({label:s.label,source:s.source,format:s.format,body:await new Promise<string>((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]||'');r.onerror=reject;r.readAsDataURL(s.raw!);})})))
       await desktop('subtitle/results',{pick:payload.pick,items:results}).catch(()=>{})
