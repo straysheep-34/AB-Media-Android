@@ -9,16 +9,16 @@ for p in dist.rglob('*'):
     data=p.read_bytes()
     if name=='android.html':
         name='desktop.html'
-        data=data.replace(b'<head>',b'<head><script src="/assets/desktop-ui-v015.js"></script><meta name="referrer" content="no-referrer">').replace(b'AB Media Android',b'AB Media Desktop')
+        data=data.replace(b'<head>',b'<head><script src="/assets/desktop-ui-v016.js"></script><meta name="referrer" content="no-referrer">').replace(b'AB Media Android',b'AB Media Desktop')
     if p.suffix in ('.js','.css','.html'):
-        data=data.replace('AB Media Android 0.4 · 2.8.17'.encode(),b'AB Media Desktop 0.15').replace('AB Media Android'.encode(),b'AB Media Desktop').replace(b'AB MEDIA \xc2\xb7 ANDROID',b'AB MEDIA \xc2\xb7 DESKTOP')
-        for old,new in [('#b6f508','#e36b96'),('#121215','#1a1018'),('#18181b','#281620'),('#0b0b0e','#160c13')]:
+        data=data.replace('AB Media Android 0.4 · 2.8.17'.encode(),b'AB Media Desktop 0.16').replace('AB Media Android'.encode(),b'AB Media Desktop').replace(b'AB MEDIA \xc2\xb7 ANDROID',b'AB MEDIA \xc2\xb7 DESKTOP')
+        for old,new in [('#b6f508','#e36b96'),('#c6ff29','#f38eb2'),('#121215','#1a1018'),('#18181b','#281620'),('#0b0b0e','#160c13')]:
             data=re.sub(old.encode(),new.encode(),data,flags=re.I)
         data=re.sub(rb'182,\s*245,\s*8',b'227, 107, 150',data)
         data=re.sub(rb'182\s+245\s+8',b'227 107 150',data)
     mime={'.js':'text/javascript','.css':'text/css','.wasm':'application/wasm'}.get(p.suffix,mimetypes.guess_type(name)[0] or 'application/octet-stream')
     assets[name]={'type':mime,'data':base64.b64encode(data).decode()}
-assets['assets/desktop-ui-v015.js']={'type':'text/javascript','data':base64.b64encode((root/'ui.js').read_bytes()).decode()}
+assets['assets/desktop-ui-v016.js']={'type':'text/javascript','data':base64.b64encode((root/'ui.js').read_bytes()).decode()}
 (root/'frontend.json').write_text(json.dumps(assets,separators=(',',':')))
 host=(root/'host-base.cjs').read_text()
 features=(root/'desktop-features.cjs').read_text()

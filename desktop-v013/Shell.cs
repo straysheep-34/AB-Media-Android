@@ -22,6 +22,19 @@ internal sealed class Shell : Form {
     bool full=true;
     bool previousFull=true;
     bool webPlayback=false;
+    bool appliedFull=false;
+    Rectangle normalBounds;
+    const int GWL_STYLE=-16;
+    const long WindowFrame=0x00CF0000L;
+    const uint SWP_NOZORDER=0x0004, SWP_NOACTIVATE=0x0010, SWP_FRAMECHANGED=0x0020;
+    [DllImport("user32.dll", EntryPoint="GetWindowLongPtrW", SetLastError=true)]
+    static extern IntPtr GetWindowLongPtr(IntPtr hwnd,int index);
+    [DllImport("user32.dll", EntryPoint="SetWindowLongPtrW", SetLastError=true)]
+    static extern IntPtr SetWindowLongPtr(IntPtr hwnd,int index,IntPtr value);
+    [DllImport("user32.dll", SetLastError=true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    static extern bool SetWindowPos(IntPtr hwnd,IntPtr insertAfter,int x,int y,int width,int height,uint flags);
+    bool switchingWindow=false;
     const string Origin="http://127.0.0.1:53911";
 
     [STAThread] static int Main(string[] args) {
@@ -46,14 +59,55 @@ internal sealed class Shell : Form {
         Text="AB Media";Size=new Size(1280,800);MinimumSize=new Size(750,480);StartPosition=FormStartPosition.CenterScreen;BackColor=Color.Black;
         Controls.Add(browser);Controls.Add(video);
         full=!File.Exists(Path.Combine(Root,"window-mode.txt"))||File.ReadAllText(Path.Combine(Root,"window-mode.txt"))!="window";
-        ApplyWindow();
-        Shown+=async(_,__)=>{try{await Start();}catch(Exception e){MessageBox.Show(e.Message,"AB Media");Close();}};
+        Shown+=async(_,__)=>{try{ApplyWindow();await Start();}catch(Exception e){MessageBox.Show(e.Message,"AB Media");Close();}};
         FormClosed+=(_,__)=>{CloseVideo();if(host!=null&&!host.HasExited){host.Kill(true);host.Dispose();}};
     }
     void ApplyWindow(bool persist=true){
-        if(full){FormBorderStyle=FormBorderStyle.None;WindowState=FormWindowState.Normal;Bounds=Screen.FromControl(this).Bounds;}
-        else{FormBorderStyle=FormBorderStyle.Sizable;WindowState=FormWindowState.Normal;Size=new Size(1280,800);CenterToScreen();}
+        // Keep the WinForms and WebView2 HWNDs alive across mode changes.
+        if(appliedFull!=full){
+            Rectangle target;
+            var screen=Screen.FromControl(this);
+            if(full){
+                normalBounds=WindowState==FormWindowState.Normal?Bounds:RestoreBounds;
+                if(WindowState!=FormWindowState.Normal)WindowState=FormWindowState.Normal;
+                target=screen.Bounds;
+            }else{
+                var work=screen.WorkingArea;
+                var saved=normalBounds;
+                int w=Math.Min(work.Width,Math.Max(MinimumSize.Width,saved.Width));
+                int h=Math.Min(work.Height,Math.Max(MinimumSize.Height,saved.Height));
+                int x=Math.Clamp(saved.Left,work.Left,work.Right-w);
+                int y=Math.Clamp(saved.Top,work.Top,work.Bottom-h);
+                target=new Rectangle(x,y,w,h);
+            }
+            var hwnd=Handle;
+            long style=GetWindowLongPtr(hwnd,GWL_STYLE).ToInt64();
+            SetWindowLongPtr(hwnd,GWL_STYLE,new IntPtr(full?style&~WindowFrame:style|WindowFrame));
+            if(!SetWindowPos(hwnd,IntPtr.Zero,target.X,target.Y,target.Width,target.Height,SWP_NOZORDER|SWP_NOACTIVATE|SWP_FRAMECHANGED))
+                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+            appliedFull=full;
+        }
         if(persist)File.WriteAllText(Path.Combine(Root,"window-mode.txt"),full?"full":"window");
+    }
+    void SendWindowState(){
+        browser.CoreWebView2?.PostWebMessageAsJson(System.Text.Json.JsonSerializer.Serialize(new{type="windowState",fullscreen=webPlayback?previousFull:full}));
+    }
+    void SwitchWindow(bool target){
+        if(switchingWindow)return;
+        switchingWindow=true;
+        BeginInvoke((Action)(()=>{
+            try{
+                full=target;
+                ApplyWindow();
+                if(browser.Visible)browser.Focus();
+            }catch(Exception e){
+                full=appliedFull;
+                MessageBox.Show(e.Message,"AB Media");
+            }finally{
+                switchingWindow=false;
+                SendWindowState();
+            }
+        }));
     }
     static void ExtractText(string name){
         using var input=Assembly.GetExecutingAssembly().GetManifestResourceStream("ABMedia."+name)??Assembly.GetExecutingAssembly().GetManifestResourceStream("AB-Media-Desktop-v0.13."+name)??throw new IOException("Missing resource "+name);
@@ -79,9 +133,9 @@ internal sealed class Shell : Form {
         browser.Source=new Uri(Origin+"/web/lixian/master/");
     }
     void Handle(string message){
-        if(message=="window:state"){browser.CoreWebView2.PostWebMessageAsJson(System.Text.Json.JsonSerializer.Serialize(new{type="windowState",fullscreen=webPlayback?previousFull:full}));return;}
-        if(message=="window:full"){full=true;ApplyWindow();return;}
-        if(message=="window:normal"){full=false;ApplyWindow();return;}
+        if(message=="window:state"){SendWindowState();return;}
+        if(message=="window:full"){SwitchWindow(true);return;}
+        if(message=="window:normal"){SwitchWindow(false);return;}
         if(message=="exit"){Close();return;}
         if(message=="player:open"){if(!webPlayback){previousFull=full;webPlayback=true;}full=true;ApplyWindow(false);return;}
         if(message=="player:close"){if(webPlayback){webPlayback=false;full=previousFull;ApplyWindow(false);}return;}
