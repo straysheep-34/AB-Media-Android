@@ -83,8 +83,8 @@ const desktopFeatures = (() => {
   }
   async function play(p) {
     const pick=getPick(p), start=Math.max(0,Number(p.startTime)||0);
-    const {sources=[]}=await mountCall('resolve',{pick});
-    if(!sources.length)throw Error('115 没有可用播放源');
+    const {sources=[]}=await mountCall('resolve',{pick,originalOnly:true});
+    if(!sources.length)throw Error('115 未返回原画播放地址，请重试');
     const sub=subs(pick);
     if((p.playerMode||settings.mode)==='external') {
       const executable=settings.player;

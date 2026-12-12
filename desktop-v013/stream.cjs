@@ -22,6 +22,7 @@ const playbackStreams = (() => {
       try{
         const u=new URL(source.Url);
         const hls=/\.m3u8(?:$|[?#])/i.test(u.href);
+        if(hls)continue;
         const pathExt=u.pathname.split('.').pop().toLowerCase();
         const extension=hls?'m3u8':source.Label==='原画'&&/^[a-z0-9]{2,5}$/.test(ext)?ext:['mp4','mkv','avi','mov','webm','ts','m2ts','flv','rmvb','wmv','m4v'].includes(pathExt)?pathExt:'mp4';
         mapped.push({name:source.Label,url:origin+'/stream/'+ticket+'/'+add(u.href)+'/'+(hls?'index.m3u8':'video.'+extension),type:hls?'hls':'auto',extension,quality:mapped.length,displayQuality:source.Label});
@@ -78,6 +79,8 @@ const playbackStreams = (() => {
     }));
     // Keep original source order among usable streams, allowing a valid fallback
     // when 115 advertises a quality whose URL is rejected.
+    result.sources=result.sources.filter(s=>s.type!=='hls');
+    if(!result.sources.length){close(result.ticket);throw Error('115 未返回可用原画地址（已排除 HLS 转码流）');}
     const usable=result.sources.filter(s=>s.diagnostic?.status>=200&&s.diagnostic?.status<300);
     if(usable.length)result.sources=usable;
     result.sources.forEach((s,i)=>s.quality=i);
@@ -104,16 +107,10 @@ const playbackStreams = (() => {
       if(response.ok&&/octet-stream/i.test(type)&&mime[mediaExt])type=mime[mediaExt];
       session.diagnostic={status:response.status,type,range:response.headers.get('content-range')||'',protocol:target.protocol};
       const hls=/mpegurl/i.test(type)||/\.m3u8$/i.test(target.pathname);
-      if(hls&&response.ok&&req.method==='GET'){
-        let length=0,parts=[];
-        for await(const chunk of response.body){length+=chunk.length;if(length>4*1024*1024)throw Error('播放列表过大');parts.push(chunk);}
-        const map=raw=>'/stream/'+ticket+'/'+session.add(new URL(raw,target).href)+'/part';
-        const manifest=Buffer.concat(parts).toString('utf8').split(/\r?\n/).map(line=>{
-          if(!line.trim())return line;
-          if(line.startsWith('#'))return line.replace(/URI="([^"]+)"/g,(_,uri)=>'URI="'+map(uri)+'"');
-          return map(line.trim());
-        }).join('\n');
-        res.writeHead(200,{'Content-Type':'application/vnd.apple.mpegurl','Cache-Control':'no-store'});res.end(manifest);return true;
+      if(hls&&response.ok){
+        void response.body?.cancel().catch(()=>{});
+        session.diagnostic={error:'HLS 转码流已停用'};
+        res.writeHead(415);res.end('Original video required');return true;
       }
       const outgoing={'Content-Type':type,'Cache-Control':'no-store'};
       for(const key of ['content-length','content-range','accept-ranges'])if(response.headers.has(key))outgoing[key]=response.headers.get(key);

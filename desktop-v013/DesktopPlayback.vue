@@ -80,9 +80,10 @@ async function playError([ctx, cause]: [PlayerContext, unknown]){
   const current=active.value
   if(!current)return
   const token=revision
+  const attempt=decoderAttempt.value
   const source=ctx?.source?.current.value
   const diagnostic=await desktop('stream/status',{ticket:current.ticket}).catch(()=>({}))
-  if(token!==revision||active.value!==current)return
+  if(token!==revision||active.value!==current||decoderAttempt.value!==attempt)return
   if(diagnostic.status>=400||diagnostic.error){
     error.value=diagnostic.status?'115 视频请求失败（HTTP '+diagnostic.status+'）':'原画网络请求失败（'+diagnostic.error+'）'
     return
@@ -108,7 +109,9 @@ async function play(event: Event){
   preferences.value.quality=0;preferences.value.autoPlay=true
   preferences.value.autoLoadSubtitle=true;preferences.value.autoLoadThumbnails=false
   preferences.value.showPlaylist=false;preferences.value.theatre=false
-  data.sources.value=payload.sources;data.subtitles.value=null;data.ready.value=false;data.loading.value=true
+  const originals=payload.sources.filter(source=>source.type!=='hls'&&source.extension!=='m3u8')
+  if(!originals.length){void desktop('stream/close',{ticket:payload.ticket}).catch(()=>{});return}
+  data.sources.value=originals;data.subtitles.value=null;data.ready.value=false;data.loading.value=true
   error.value='';decoderAttempt.value=0;active.value=payload
   sendNative('player:open')
   try {
