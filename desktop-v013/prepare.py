@@ -1,17 +1,24 @@
 from pathlib import Path
-import json, base64, zipfile, mimetypes
+import json, base64, mimetypes, re
 root=Path(__file__).resolve().parent
-with zipfile.ZipFile(root/'AB-Media-Android-v0.7.apk') as apk:
-    assets={}
-    for name in apk.namelist():
-        if not name.startswith('assets/') or name.count('/')!=1 or name.endswith(('android-bridge.js','/')): continue
-        data=apk.read(name)
-        if name=='assets/desktop.html':
-            name='desktop.html'
-            data=data.replace(b'/assets/android-bridge.js',b'/assets/desktop-ui.js').replace(b'AB Media Android',b'AB Media Desktop')
-        assets[name]={'type':mimetypes.guess_type(name)[0] or 'application/octet-stream','data':base64.b64encode(data).decode()}
-    assets['assets/desktop-ui.js']={'type':'text/javascript','data':base64.b64encode((root/'ui.js').read_bytes()).decode()}
-    (root/'frontend.json').write_text(json.dumps(assets,separators=(',',':')))
+dist=root.parent/'master/115master-2.8.17/apps/monkey/android-dist'
+assets={}
+for p in dist.rglob('*'):
+    if not p.is_file(): continue
+    name=p.relative_to(dist).as_posix()
+    data=p.read_bytes()
+    if name=='android.html':
+        name='desktop.html'
+        data=data.replace(b'<head>',b'<head><script src="/assets/desktop-ui.js"></script><meta name="referrer" content="no-referrer">').replace(b'AB Media Android',b'AB Media Desktop')
+    if p.suffix in ('.js','.css','.html'):
+        for old,new in [('#b6f508','#e36b96'),('#121215','#1a1018'),('#18181b','#281620'),('#0b0b0e','#160c13')]:
+            data=re.sub(old.encode(),new.encode(),data,flags=re.I)
+        data=re.sub(rb'182,\s*245,\s*8',b'227, 107, 150',data)
+        data=re.sub(rb'182\s+245\s+8',b'227 107 150',data)
+    mime={'.js':'text/javascript','.css':'text/css','.wasm':'application/wasm'}.get(p.suffix,mimetypes.guess_type(name)[0] or 'application/octet-stream')
+    assets[name]={'type':mime,'data':base64.b64encode(data).decode()}
+assets['assets/desktop-ui.js']={'type':'text/javascript','data':base64.b64encode((root/'ui.js').read_bytes()).decode()}
+(root/'frontend.json').write_text(json.dumps(assets,separators=(',',':')))
 host=(root/'host-base.cjs').read_text()
 features=(root/'desktop-features.cjs').read_text()
 host=host.replace("path.join(root,'ABPlayer.exe')","process.env.AB_DESKTOP_EXE")
@@ -20,8 +27,10 @@ host=host.replace("['ABMedia-Desktop-v07'","['ABMedia-Desktop-v012','ABMedia-Des
 features=features.replace("path.join(root,'ABPlayer.exe')","process.env.AB_DESKTOP_EXE")
 old="try {await run(player,[request]);}catch(e){fs.rmSync(request,{force:true});throw e;}\n    return {started:true};"
 assert old in features
-features=features.replace(old,"return {started:true,request:path.basename(request)};")
-(root/'host.cjs').write_text(host.replace('const server=http.createServer',features+'\nconst server=http.createServer'))
+features=features.replace(old,"const result=playbackStreams.register(sources,{...p,fileName:p.fileName||names.get(pick)});playbackStreams.link(result.ticket,path.basename(request));return {started:true,request:path.basename(request),title:names.get(pick)||p.fileName||'115 原画',pick,start,...result};")
+features=features.replace("case 'player/settings':", "case 'stream/close':playbackStreams.close(p.ticket,p.preserve===true);return {ok:true};\n        case 'player/path': {const file=String(p.path||'');if(!path.isAbsolute(file)||!fs.existsSync(file)||! /^(mpv|vlc|potplayer(mini)?(64)?|mpc-hc(64)?|mpc-be(64)?)\\.exe$/i.test(path.basename(file)))throw Error('请选择支持的播放器');settings.player=file;save();return getSettings();}\n        case 'player/settings':")
+host=host.replace("if(req.method!=='GET'){json(res,405,{});return;}","if(url.pathname.startsWith('/stream/')){if(await playbackStreams.serve(req,res,url))return;}if(req.method!=='GET'){json(res,405,{});return;}")
+(root/'host.cjs').write_text(host.replace('const server=http.createServer',features+'\n'+(root/'stream.cjs').read_text()+'\nconst server=http.createServer'))
 mount=(root/'DemoMount-base.cs').read_text().replace('static int Main()','internal static int Run()')
 (root/'DemoMount.cs').write_text(mount)
 player=(root/'NativePlayer-base.cs').read_text()

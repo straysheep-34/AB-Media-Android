@@ -21,6 +21,7 @@ internal sealed class Shell : Form {
     Process host;
     bool full=true;
     bool previousFull=true;
+    bool webPlayback=false;
     const string Origin="http://127.0.0.1:53911";
 
     [STAThread] static int Main(string[] args) {
@@ -81,6 +82,13 @@ internal sealed class Shell : Form {
         if(message=="window:full"){full=true;ApplyWindow();return;}
         if(message=="window:normal"){full=false;ApplyWindow();return;}
         if(message=="exit"){Close();return;}
+        if(message=="player:open"){if(!webPlayback){previousFull=full;webPlayback=true;}full=true;ApplyWindow(false);return;}
+        if(message=="player:close"){if(webPlayback){webPlayback=false;full=previousFull;ApplyWindow(false);}return;}
+        if(message=="player:select"){
+            using var dialog=new OpenFileDialog{Title="选择外部播放器",Filter="播放器应用|*.exe"};
+            if(dialog.ShowDialog(this)==DialogResult.OK)browser.CoreWebView2.PostWebMessageAsJson(System.Text.Json.JsonSerializer.Serialize(new{type="playerSelected",path=dialog.FileName}));
+            return;
+        }
         if(message=="mpv:select"){using var dialog=new OpenFileDialog{Title="选择 libmpv-2.dll",Filter="libmpv-2.dll|libmpv-2.dll"};if(dialog.ShowDialog(this)==DialogResult.OK)File.WriteAllText(MpvConfig,dialog.FileName);return;}
         if(!message.StartsWith("play:"))return;
         string name=message.Substring(5);
@@ -90,7 +98,8 @@ internal sealed class Shell : Form {
         if(!File.Exists(MpvConfig)&&!File.Exists(Path.Combine(AppContext.BaseDirectory,"libmpv-2.dll"))){MessageBox.Show("先在播放设置中选择 libmpv-2.dll。");return;}
         var request=new JavaScriptSerializer().Deserialize<PlayerMain.PlayerRequest>(File.ReadAllText(requestFile));File.Delete(requestFile);
         CloseVideo();
-        previousFull=full;
+        if(!webPlayback)previousFull=full;
+        webPlayback=false;
         full=true;ApplyWindow(false);
         playback=new NativePlayer(request.Title,request.Sources,request.Start,request.Subtitles);
         playback.TopLevel=false;playback.FormBorderStyle=FormBorderStyle.None;playback.Dock=DockStyle.Fill;
