@@ -80,7 +80,7 @@ internal sealed class Shell : Form {
                 int y=Math.Clamp(saved.Top,work.Top,work.Bottom-h);
                 target=new Rectangle(x,y,w,h);
             }
-            var hwnd=Handle;
+            var hwnd=base.Handle;
             long style=GetWindowLongPtr(hwnd,GWL_STYLE).ToInt64();
             SetWindowLongPtr(hwnd,GWL_STYLE,new IntPtr(full?style&~WindowFrame:style|WindowFrame));
             if(!SetWindowPos(hwnd,IntPtr.Zero,target.X,target.Y,target.Width,target.Height,SWP_NOZORDER|SWP_NOACTIVATE|SWP_FRAMECHANGED))
