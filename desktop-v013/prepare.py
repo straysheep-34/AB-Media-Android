@@ -11,6 +11,7 @@ for p in dist.rglob('*'):
         name='desktop.html'
         data=data.replace(b'<head>',b'<head><script src="/assets/desktop-ui.js"></script><meta name="referrer" content="no-referrer">').replace(b'AB Media Android',b'AB Media Desktop')
     if p.suffix in ('.js','.css','.html'):
+        data=data.replace('AB Media Android 0.4 · 2.8.17'.encode(),b'AB Media Desktop 0.14').replace('AB Media Android'.encode(),b'AB Media Desktop').replace(b'AB MEDIA \xc2\xb7 ANDROID',b'AB MEDIA \xc2\xb7 DESKTOP')
         for old,new in [('#b6f508','#e36b96'),('#121215','#1a1018'),('#18181b','#281620'),('#0b0b0e','#160c13')]:
             data=re.sub(old.encode(),new.encode(),data,flags=re.I)
         data=re.sub(rb'182,\s*245,\s*8',b'227, 107, 150',data)
