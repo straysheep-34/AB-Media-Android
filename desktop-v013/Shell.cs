@@ -20,6 +20,7 @@ internal sealed class Shell : Form {
     NativePlayer playback;
     Process host;
     bool full=true;
+    bool previousFull=true;
     const string Origin="http://127.0.0.1:53911";
 
     [STAThread] static int Main(string[] args) {
@@ -48,10 +49,10 @@ internal sealed class Shell : Form {
         Shown+=async(_,__)=>{try{await Start();}catch(Exception e){MessageBox.Show(e.Message,"AB Media");Close();}};
         FormClosed+=(_,__)=>{CloseVideo();if(host!=null&&!host.HasExited){host.Kill(true);host.Dispose();}};
     }
-    void ApplyWindow(){
+    void ApplyWindow(bool persist=true){
         if(full){FormBorderStyle=FormBorderStyle.None;WindowState=FormWindowState.Normal;Bounds=Screen.FromControl(this).Bounds;}
         else{FormBorderStyle=FormBorderStyle.Sizable;WindowState=FormWindowState.Normal;Size=new Size(1280,800);CenterToScreen();}
-        File.WriteAllText(Path.Combine(Root,"window-mode.txt"),full?"full":"window");
+        if(persist)File.WriteAllText(Path.Combine(Root,"window-mode.txt"),full?"full":"window");
     }
     static void ExtractText(string name){
         using var input=Assembly.GetExecutingAssembly().GetManifestResourceStream("ABMedia."+name)??Assembly.GetExecutingAssembly().GetManifestResourceStream("AB-Media-Desktop-v0.13."+name)??throw new IOException("Missing resource "+name);
@@ -89,9 +90,11 @@ internal sealed class Shell : Form {
         if(!File.Exists(MpvConfig)&&!File.Exists(Path.Combine(AppContext.BaseDirectory,"libmpv-2.dll"))){MessageBox.Show("先在播放设置中选择 libmpv-2.dll。");return;}
         var request=new JavaScriptSerializer().Deserialize<PlayerMain.PlayerRequest>(File.ReadAllText(requestFile));File.Delete(requestFile);
         CloseVideo();
+        previousFull=full;
+        full=true;ApplyWindow(false);
         playback=new NativePlayer(request.Title,request.Sources,request.Start,request.Subtitles);
         playback.TopLevel=false;playback.FormBorderStyle=FormBorderStyle.None;playback.Dock=DockStyle.Fill;
-        playback.FormClosed+=(_,__)=>{playback=null;video.Hide();browser.Show();browser.BringToFront();};
+        playback.FormClosed+=(_,__)=>{playback=null;video.Hide();browser.Show();browser.BringToFront();full=previousFull;ApplyWindow(false);};
         video.Controls.Add(playback);browser.Hide();video.Show();video.BringToFront();playback.Show();
     }
     void CloseVideo(){if(playback!=null){var old=playback;playback=null;old.Close();old.Dispose();}}

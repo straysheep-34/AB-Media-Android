@@ -20,7 +20,7 @@ jobs:
         with:
           dotnet-version: '8.0.x'
       - name: Prepare embedded web assets
-        run: python desktop-v013/prepare.py
+        run: python -X utf8 desktop-v013/prepare.py
       - name: Compile desktop application
         run: dotnet publish desktop-v013/ABMedia.csproj -c Release -r win-x64 --self-contained false -o output
       - name: Verify artifact
